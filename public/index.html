@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Книжный Интернет-Магазин</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f8f9fa; }
+        .grid { display: flex; gap: 20px; }
+        .panel { flex: 1; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .book-card { border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; border-radius: 4px; }
+        input, select { width: 100%; padding: 6px; margin: 5px 0 10px 0; box-sizing: border-box; }
+        button { background: #28a745; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; }
+        button.admin-btn { background: #dc3545; }
+        .status { font-weight: bold; color: #007bff; }
+    </style>
+</head>
+<body>
+    <h2>Книжный магазин (Задание №4)</h2>
+    <div class="grid">
+        <div class="panel">
+            <h3>🛒 Личный кабинет пользователя</h3>
+            <label>Ваше имя:</label>
+            <input type="text" id="user-name" value="Иван Иванов">
+            <h4>Фильтры поиска:</h4>
+            <input type="text" id="filter-author" placeholder="Фильтр по автору" oninput="loadBooks()">
+            <input type="text" id="filter-category" placeholder="Фильтр по категории" oninput="loadBooks()">
+            <input type="number" id="filter-year" placeholder="Фильтр по году" oninput="loadBooks()">
+            <h4>Каталог книг:</h4>
+            <div id="user-books-list"></div>
+        </div>
+        <div class="panel" style="border-top: 5px solid #dc3545;">
+            <h3>🛠️ Панель Администратора</h3>
+            <h4>Добавить новую книгу:</h4>
+            <input type="text" id="add-title" placeholder="Название">
+            <input type="text" id="add-author" placeholder="Автор">
+            <input type="text" id="add-category" placeholder="Категория">
+            <input type="number" id="add-year" placeholder="Год">
+            <input type="number" id="add-price" placeholder="Цена (руб)">
+            <button class="admin-btn" onclick="addBook()">Добавить в базу</button>
+            <hr>
+            <h4>Триггер уведомлений:</h4>
+            <button onclick="checkRentals()" style="background:#17a2b8">Проверить сроки аренды</button>
+            <div id="notification-logs" style="font-size:12px; color:gray; margin-top:5px;"></div>
+        </div>
+    </div>
+    <script>
+        async function loadBooks() {
+            const author = document.getElementById('filter-author').value;
+            const category = document.getElementById('filter-category').value;
+            const year = document.getElementById('filter-year').value;
+            const res = await fetch(`/api/books?author=${author}&category=${category}&year=${year}`);
+            const books = await res.json();
+            const container = document.getElementById('user-books-list');
+            container.innerHTML = '';
+            books.forEach(b => {
+                container.innerHTML += `
+                    <div class="book-card">
+                        <strong>${b.title}</strong> — ${b.author}<br>
+                        <small>Категория: ${b.category} | Год: ${b.year}</small><br>
+                        Цена: <span>${b.price} руб</span> | Статус: <span class="status">${b.status}</span>
+                        <div style="margin-top:10px;">
+                            <button onclick="orderBook(${b.id}, 'purchase')">Купить</button>
+                            <select id="rent-dur-${b.id}" style="width:110px; display:inline-block; margin:0 5px;">
+                                <option value="2 weeks">2 недели</option>
+                                <option value="1 month">1 месяц</option>
+                                <option value="3 months">3 месяца</option>
+                            </select>
+                            <button onclick="orderBook(${b.id}, 'rent')" style="background:#007bff">Арендовать</button>
+                        </div>
+                    </div>`;
+            });
+        }
+        async function orderBook(bookId, type) {
+            const user = document.getElementById('user-name').value;
+            const duration = document.getElementById(`rent-dur-${bookId}`).value;
+            const res = await fetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bookId, user, type, duration })
+            });
+            const data = await res.json();
+            if (data.error) alert(data.error);
+            else {
+                alert(type === 'purchase' ? 'Книга куплена!' : `Арендована до: ${data.order.endDate}`);
+                loadBooks();
+            }
+        }
+        async function addBook() {
+            const title = document.getElementById('add-title').value;
+            const author = document.getElementById('add-author').value;
+            const category = document.getElementById('add-category').value;
+            const year = document.getElementById('add-year').value;
+            const price = document.getElementById('add-price').value;
+            await fetch('/api/admin/books', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, author, category, year, price })
+            });
+            alert('Книга внесена!');
+            loadBooks();
+        }
+        async function checkRentals() {
+            const res = await fetch('/api/admin/check-rentals');
+            const data = await res.json();
+            const log = document.getElementById('notification-logs');
+            log.innerHTML = data.sent.length === 0 ? "Просрочек нет." : data.sent.map(msg => `⚠️ ${msg}`).join('<br>');
+        }
+        loadBooks();
+    </script>
+</body>
+</html>
